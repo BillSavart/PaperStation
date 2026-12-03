@@ -1,0 +1,540 @@
+"use strict";
+
+const byId = id => document.getElementById(id);
+const paperById = new Map(papers.map(paper => [paper.id, paper]));
+const localFilesAvailable = location.protocol === "file:" || ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
+const collectionLabel = localFilesAvailable ? "本地 PDF" : "原始收藏";
+const corePaperIds = readingRoute.flatMap(stage => stage.papers);
+const records = new Map();
+const recordPrefix = "paperstation:paper:v1:";
+const pageSize = 9;
+const filters = { category: "all", limit: pageSize };
+const dialog = byId("paper-dialog");
+let activePaperId = null;
+let detailTrigger = null;
+
+function escapeText(value) {
+  return String(value).replace(/[&<>"']/g, character => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+  })[character]);
+}
+
+function readRecord(value) {
+  try {
+    const record = JSON.parse(value) || {};
+    return { saved: record.saved === true, read: record.read === true, note: typeof record.note === "string" ? record.note : "" };
+  } catch {
+    return { saved: false, read: false, note: "" };
+  }
+}
+
+function updateRecord(id, patch) {
+  try {
+    const key = recordPrefix + id;
+    const next = { ...readRecord(localStorage.getItem(key)), ...patch };
+    records.set(id, next);
+    localStorage.setItem(key, JSON.stringify(next));
+    return true;
+  } catch {
+    records.set(id, { ...records.get(id), ...patch });
+    byId("app-status").textContent = "目前瀏覽器無法儲存這次變更。";
+    return false;
+  }
+}
+
+for (const { id } of papers) {
+  try {
+    records.set(id, readRecord(localStorage.getItem(recordPrefix + id)));
+  } catch {
+    records.set(id, readRecord(null));
+  }
+}
+
+const searchIndex = new Map(papers.map(paper => [
+  paper.id,
+  [paper.name, paper.title, paper.authors, paper.year, paper.venue, paper.doi, categories[paper.group],
+    ...paper.tags, paper.summary, paper.method, paper.evaluation, paper.takeaway].join(" ").normalize("NFKC").toLowerCase(),
+]));
+
+function paperLink(id, label = paperById.get(id).name, className = "text-button") {
+  return '<button type="button" class="' + className + '" data-paper="' + id + '">' + escapeText(label) + '</button>';
+}
+
+function renderProgress() {
+  const done = papers.filter(paper => records.get(paper.id).read).length;
+  const coreDone = corePaperIds.filter(id => records.get(id).read).length;
+  byId("progress-label").textContent = "核心已讀 " + coreDone + " / " + corePaperIds.length;
+  byId("reading-progress").max = corePaperIds.length;
+  byId("reading-progress").value = coreDone;
+  byId("all-read-count").textContent = "已讀 " + done + " / " + papers.length;
+  byId("saved-count").textContent = papers.filter(paper => records.get(paper.id).saved).length;
+  byId("route-grid").querySelectorAll("[data-paper]").forEach(button => {
+    const id = button.dataset.paper;
+    const read = records.get(id).read;
+    const status = button.querySelector("small");
+    status.textContent = read ? "已讀" : paperById.get(id).year;
+    status.classList.toggle("route-read", read);
+  });
+}
+
+function renderRoadmap() {
+  byId("route-grid").innerHTML = readingRoute.map((stage, index) => {
+    const items = stage.papers.map(id => {
+      const paper = paperById.get(id);
+      return `<li><button class="route-paper" data-paper="${id}" type="button">
+        <span>${escapeText(paper.name)}</span><small>${paper.year}</small>
+      </button></li>`;
+    }).join("");
+    return `<article class="route-card" data-color="${stage.color}">
+      <div class="route-heading"><span class="route-number" aria-label="閱讀階段 ${index + 1}">${String(index + 1).padStart(2, "0")}</span><h3>${stage.name}</h3></div>
+      <p>${stage.description}</p>
+      <ul class="route-papers">${items}</ul>
+    </article>`;
+  }).join("");
+}
+
+const comparisonRows = [
+  { id: "mdm", space: "feature", mechanism: "DDPM · 預測乾淨動作 x̂₀", conditions: "文字／動作類別，補幀時保留已知區域", data: "HumanML3D、KIT-ML", metric: "生成 FID、R-Precision", meaning: "原始動作特徵去噪與幾何損失基線" },
+  { id: "mld", space: "latent", mechanism: "VAE + latent DDPM", conditions: "文字／動作類別", data: "HumanML3D、KIT-ML", metric: "生成、VAE 重建與效率", meaning: "連續潛空間生成起點" },
+  { id: "salad", space: "latent", mechanism: "骨架感知 latent diffusion", conditions: "生成文字與編輯提示的 attention", data: "HumanML3D、KIT-ML", metric: "文字對齊、生成品質、零樣本編輯", meaning: "關節結構及零樣本操作" },
+  { id: "motionfix", space: "feature", mechanism: "TMED · 條件式擴散", conditions: "來源動作 + 修改指令，雙條件 CFG", data: "MotionFix", metric: "G2T、G2S、AvgR", meaning: "最直接的監督式編輯基線" },
+  { id: "simmotionedit", space: "feature", mechanism: "動作擴散 + 逐幀相似度", conditions: "來源動作 + 修改指令", data: "MotionFix", metric: "G2T、G2S 與相似度消融", meaning: "編輯時間定位的對照" },
+  { id: "jointwise", space: "feature", mechanism: "跨時間／關節軸擴散 + Soft-DTW", conditions: "來源動作 + 修改指令", data: "MotionFix", metric: "檢索、關節差異預測消融", meaning: "部位與時間定位的對照" },
+  { id: "motionlab", space: "feature", mechanism: "多模態 Transformer + rectified flow", conditions: "任務指令 + 選用的來源／文字／軌跡／風格", data: "HumanML3D、MotionFix 等", metric: "生成品質、編輯檢索、約束誤差", meaning: "共用模型和時序對齊" },
+  { id: "molingo", space: "latent", mechanism: "語意對齊 encoder + 自回歸 flow", conditions: "多 token 文字 cross-attention", data: "HumanML3D 等", metric: "生成與文字一致性、使用者研究", meaning: "改善文字條件與 latent 語意" },
+  { id: "vqmuse", space: "token", mechanism: "多尺度 RVQ + masked Transformer", conditions: "文字，編輯時加上來源動作", data: "HumanML3D、改編的 MotionFix", metric: "生成指標、G2T／G2S、消融", meaning: "生成／編輯的離散表徵對照" },
+  { id: "unimoflow", space: "latent", mechanism: "統一 latent flow matching + SAFE", conditions: "文字，編輯時加上來源錨定", data: "Omni-MoEdit、MotionFix 等", metric: "目標語意、編輯有效性、往返一致性", meaning: "連續潛空間的生成與編輯對照" },
+  { id: "supermotion", space: "feature", mechanism: "來源保留門控去噪", conditions: "來源動作 + 修改指令，逐步注入來源", data: "MotionFix", metric: "G2T、G2S 與門控消融", meaning: "去噪時直接保留原動作" },
+];
+
+function renderComparison(view) {
+  const spaces = { feature: "動作特徵", latent: "連續 latent", token: "離散 token" };
+  const columns = view === "eval"
+    ? ["論文", "評估資料", "主要指標／分析", "對照用途"]
+    : ["論文", "表徵空間", "生成機制", "條件或編輯輸入"];
+  byId("comparison-head").innerHTML = "<tr>" + columns.map(label => '<th scope="col">' + label + "</th>").join("") + "</tr>";
+  byId("comparison-body").innerHTML = comparisonRows.map(row => {
+    const cells = view === "eval"
+      ? [row.data, row.metric, row.meaning].map(escapeText)
+      : ['<span class="space-label" data-space="' + row.space + '">' + spaces[row.space] + "</span>", escapeText(row.mechanism), escapeText(row.conditions)];
+    return '<tr><th scope="row">' + paperLink(row.id) + "</th>" + cells.map(value => "<td>" + value + "</td>").join("") + "</tr>";
+  }).join("");
+}
+
+const phaseContent = [
+  {
+    title: "從動作特徵得到壓縮表徵",
+    description: "訓練時，自編碼器 E 將關節、速度與根軌跡等逐幀特徵轉成連續 latent z₀，解碼器再重建動作。",
+    generate: "描述文字，例如「向前走四步」",
+    edit: "來源動作 xₛ + 指令，例如「走路時抬起右手」",
+    read: ["mld", "salad"],
+  },
+  {
+    title: "用已知的高斯分布加噪",
+    description: "對訓練用的目標 latent z₀ 隨機選時間步 t，加上高斯噪聲。訊號係數由噪聲 schedule 決定，時間步愈大，結構愈模糊。",
+    generate: "文字條件 c，與帶噪動作一起交給去噪器",
+    edit: "來源動作與指令保留作條件，對目標 latent 加噪",
+    read: ["ddpm", "mld"],
+  },
+  {
+    title: "在 latent 內預測噪聲",
+    description: "去噪器根據 zₜ、時間步與條件 c 預測 ε。推論時由 sampler 重複更新帶噪 latent，直到得到可解碼的 ẑ₀。",
+    generate: "描述文字，從高斯噪聲開始取樣",
+    edit: "來源動作 + 編輯指令，引導目標 latent 的復原",
+    read: ["mld", "motionfix", "salad"],
+  },
+  {
+    title: "解碼回可播放的骨架序列",
+    description: "解碼器 D 將 ẑ₀ 轉回逐幀動作表示，再依表示方式還原關節位置、旋轉和全局根軌跡。",
+    generate: "輸出動作應符合描述，並保有節奏與自然接觸",
+    edit: "輸出應完成指令、保留其他動作並在時間上銜接",
+    read: ["mld", "jointwise"],
+  },
+];
+const preservePoints = [
+  { label: "右手腕", key: "rightWrist" }, { label: "右手肘", key: "rightElbow" },
+  { label: "軀幹", key: "chest" }, { label: "骨盆", key: "pelvis" },
+  { label: "左腳", key: "leftAnkle" }, { label: "右腳", key: "rightAnkle" },
+];
+const lab = { mode: "generate", phase: 2, t: 72, preset: "arm", animation: 0 };
+const cellCount = 12;
+let noiseSeed = 17;
+
+function noiseUniform() {
+  noiseSeed = (Math.imul(1664525, noiseSeed) + 1013904223) >>> 0;
+  return (noiseSeed + 1) / 4294967297;
+}
+
+const heatmapNoise = Array.from({ length: preservePoints.length * cellCount }, () =>
+  Math.sqrt(-2 * Math.log(noiseUniform())) * Math.cos(tau * noiseUniform()),
+);
+
+function latentColor(value) {
+  const magnitude = clamp(Math.abs(value) / 1.7, 0, 1);
+  return value >= 0
+    ? "color-mix(in srgb, #c5f66d " + Math.round(10 + magnitude * 85) + "%, #222932)"
+    : "color-mix(in srgb, #9a77e5 " + Math.round(8 + magnitude * 85) + "%, #222932)";
+}
+
+function chartUsesMask() {
+  return lab.mode === "edit" && lab.phase === 0;
+}
+
+function heatmapValue(row, column) {
+  if (chartUsesMask()) {
+    const time = (column + 0.5) / cellCount * clipDuration;
+    const joint = preservePoints[row].key;
+    const start = getMotionPose(time)[joint];
+    const edited = getMotionPose(time, lab.preset)[joint];
+    const delta = Math.hypot(...edited.map((value, axis) => value - start[axis]));
+    return "color-mix(in srgb, #c5f66d " + Math.round(clamp(delta * 115, 0, 95)) + "%, #242b34)";
+  }
+  const clean = Math.sin(column * 0.5 + row * 0.98) * 0.77 + Math.cos(column * 0.21 - row * 1.7) * 0.44;
+  const time = lab.phase === 1 || lab.phase === 2 ? lab.t : 0;
+  const angle = time / 100 * Math.PI / 2;
+  return latentColor(Math.cos(angle) * clean + Math.sin(angle) * heatmapNoise[row * cellCount + column]);
+}
+
+function paintChart() {
+  const cells = byId("heatmap").querySelectorAll(".heatmap-cell");
+  cells.forEach((cell, index) => {
+    cell.style.backgroundColor = heatmapValue(Math.floor(index / cellCount), index % cellCount);
+  });
+  byId("noise-slider").value = lab.t;
+  byId("noise-slider").style.setProperty("--range-value", lab.t + "%");
+  byId("noise-value").value = "t = " + lab.t;
+  byId("chart-value").textContent = chartUsesMask() ? "Δ 關節" : (lab.phase === 1 || lab.phase === 2 ? "zₜ" : "z₀");
+}
+
+function renderLab() {
+  const phase = phaseContent[lab.phase];
+  const isEditing = lab.mode === "edit";
+  const usesMask = chartUsesMask();
+  const noisy = lab.phase === 1 || lab.phase === 2;
+  byId("lab-phase-title").textContent = phase.title;
+  byId("lab-description").textContent = phase.description;
+  byId("lab-condition").textContent = lab.phase === 0 && isEditing
+    ? "來源動作 xₛ +「" + motionPresets[lab.preset].label + "」"
+    : phase[lab.mode];
+  const observations = [
+    isEditing ? "右側熱圖來自上方的骨架示範。亮格代表該關節在該時刻的位移較大，深格代表接近來源。" : "每欄是一個抽象 motion token。壓縮過深時，手腳與接觸細節可能在生成前就已經流失。",
+    "前向關係 zₜ = √ᾱₜ z₀ + √(1 − ᾱₜ) ε。拖曳時間步 t 觀察結構如何被噪聲蓋過。",
+    isEditing ? "來源條件可在注意力、額外分支或去噪門控中注入。對照 TMED 的雙條件 CFG 與 SALAD 的 attention 編輯。" : "這個圖解示範 MLD 類型的 ε 預測，也可對照 MDM 的 x̂₀ 預測和 MotionLab 的速度場。",
+    isEditing ? "逐段檢查指令成功、未改關節與根軌跡，再觀察編輯起迄附近是否出現速度跳變。" : "先測 VAE 使用真實 z₀ 時的重建上限，再評估去噪生成，以定位誤差來源。",
+  ];
+  byId("lab-observation").textContent = observations[lab.phase];
+  byId("lab-reading").innerHTML = "<span>對照閱讀</span>" + phase.read.map(id => paperLink(id)).join("");
+  byId("chart-title").textContent = usesMask ? "關節 × 時間的變化" : "潛在 token × 通道";
+  byId("chart-subtitle").textContent = usesMask ? "逐格比較來源動作與編輯結果" : "紫色為負、綠色為正，亮度隨絕對值增加";
+  byId("noise-controls").hidden = !noisy;
+  byId("play-denoise").hidden = lab.phase !== 2;
+  byId("chart-note").textContent = usesMask ? "關節位移以骨架示範的共同座標計算。" : (noisy ? "數值由固定的示意 latent 與噪聲計算，動畫展示時間步的變化。" : "以示意陣列表示編碼後的連續值。");
+  const rows = preservePoints.map((point, row) =>
+    '<span class="heatmap-label heatmap-y" aria-hidden="true">' + (usesMask ? point.label : "C" + (row + 1)) + "</span>"
+    + '<span class="heatmap-cell" aria-hidden="true"></span>'.repeat(cellCount),
+  );
+  const axis = ["", ...(usesMask ? ["0.2s", "", "", "1.2s", "", "", "", "2.5s", "", "", "", "3.8s"] : ["1", "", "", "4", "", "", "", "8", "", "", "", "12"])];
+  byId("heatmap").innerHTML = rows.join("") + axis.map(label => '<span class="heatmap-label heatmap-x" aria-hidden="true">' + label + "</span>").join("");
+  paintChart();
+}
+
+function stopDenoise() {
+  if (lab.animation) cancelAnimationFrame(lab.animation);
+  lab.animation = 0;
+  byId("play-denoise").textContent = "播放去噪";
+}
+
+function playDenoise() {
+  if (lab.animation) {
+    stopDenoise();
+    return;
+  }
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    lab.t = 0;
+    paintChart();
+    return;
+  }
+  const started = performance.now();
+  const initial = lab.t || 100;
+  lab.t = initial;
+  byId("play-denoise").textContent = "暫停去噪";
+  function tick(now) {
+    const t = Math.max(0, Math.round(initial - (now - started) / 28));
+    if (t !== lab.t) {
+      lab.t = t;
+      paintChart();
+    }
+    if (t > 0) lab.animation = requestAnimationFrame(tick);
+    else stopDenoise();
+  }
+  paintChart();
+  lab.animation = requestAnimationFrame(tick);
+}
+
+function bindSelection(attribute, onSelect) {
+  const buttons = [...document.querySelectorAll("[data-" + attribute + "]")];
+  buttons.forEach(button => button.addEventListener("click", () => {
+    buttons.forEach(choice => choice.setAttribute("aria-pressed", String(button === choice)));
+    onSelect(button.dataset[attribute]);
+  }));
+}
+
+function renderCategoryFilters() {
+  const categoryOptions = { all: "全部", ...categories };
+  byId("category-filters").innerHTML = Object.entries(categoryOptions).map(([id, label]) =>
+    `<button type="button" data-category="${id}" aria-pressed="${String(filters.category === id)}">${label}</button>`,
+  ).join("");
+}
+
+function matchingPapers() {
+  const tokens = byId("paper-search").value.normalize("NFKC").toLowerCase().trim().split(/\s+/).filter(Boolean);
+  const source = byId("source-filter").value;
+  const reading = byId("reading-filter").value;
+  const sort = byId("paper-sort").value;
+  const results = papers.filter(paper => {
+    const record = records.get(paper.id);
+    return (filters.category === "all" || filters.category === paper.group)
+      && (source === "all" || Boolean(paper.pdf) === (source === "local"))
+      && (reading === "all" || (reading === "unread" && !record.read) || (reading === "read" && record.read) || (reading === "saved" && record.saved))
+      && tokens.every(token => searchIndex.get(paper.id).includes(token));
+  });
+  if (sort === "recent") results.sort((a, b) => b.year - a.year);
+  if (sort === "early") results.sort((a, b) => a.year - b.year);
+  return results;
+}
+
+function tagsMarkup(paper) {
+  return '<ul class="tag-list" aria-label="關鍵字">' +
+    paper.tags.map(tag => '<li class="tag">' + escapeText(tag) + "</li>").join("") + "</ul>";
+}
+
+function paperCard(paper) {
+  const record = records.get(paper.id);
+  const source = paper.pdf ? collectionLabel : "延伸閱讀";
+  return `<article class="paper-card">
+    <div class="paper-meta-row">
+      <div class="paper-meta"><span class="paper-source ${paper.pdf ? "" : "added"}">${source}</span> · ${paper.year} · ${escapeText(paper.venue)}</div>
+      <button class="bookmark-switch" type="button" data-bookmark="${paper.id}" aria-label="收藏 ${escapeText(paper.name)}" aria-pressed="${record.saved}"><span class="icon-bookmark" aria-hidden="true"></span></button>
+    </div>
+    <h3>${paperLink(paper.id, paper.name, "paper-name")}</h3>
+    ${paper.title ? '<p class="paper-full-name" lang="en">' + escapeText(paper.title) + '</p>' : ""}
+    <p class="paper-summary">${escapeText(paper.summary)}</p>
+    ${tagsMarkup(paper)}
+    <div class="card-footer">${paperLink(paper.id, "閱讀導讀")} ${record.read ? "<span>已讀</span>" : ""}</div>
+  </article>`;
+}
+
+function renderLibrary() {
+  const results = matchingPapers();
+  const visible = results.slice(0, filters.limit);
+  byId("paper-grid").innerHTML = visible.map(paperCard).join("");
+  byId("result-count").textContent = results.length > visible.length
+    ? "顯示 " + visible.length + " / " + results.length + " 篇"
+    : results.length + " 篇文獻";
+  byId("result-count").title = "論文庫共有 " + papers.length + " 篇";
+  byId("show-more").hidden = visible.length >= results.length;
+  byId("show-more").textContent = "再顯示 " + Math.min(pageSize, results.length - visible.length) + " 篇";
+  byId("empty-state").hidden = results.length > 0;
+  byId("empty-title").textContent = byId("reading-filter").value === "saved" && !papers.some(paper => records.get(paper.id).saved)
+    ? "目前沒有收藏的論文" : "找不到符合條件的論文";
+  byId("saved-view").setAttribute("aria-pressed", String(byId("reading-filter").value === "saved"));
+}
+
+function clearFilters() {
+  filters.category = "all";
+  filters.limit = pageSize;
+  byId("paper-search").value = "";
+  byId("source-filter").value = "all";
+  byId("reading-filter").value = "all";
+  byId("paper-sort").value = "priority";
+  renderCategoryFilters();
+  renderLibrary();
+}
+
+function factBlock(title, body, extra = "") {
+  return '<section class="detail-block"><h3>' + title + "</h3><p>" + escapeText(body) + "</p>" + extra + "</section>";
+}
+
+function renderDetailStates() {
+  if (!activePaperId || !dialog.open) return;
+  const record = records.get(activePaperId);
+  const bookmark = dialog.querySelector("[data-bookmark]");
+  const read = dialog.querySelector("[data-read]");
+  bookmark.setAttribute("aria-pressed", String(record.saved));
+  bookmark.querySelector(".bookmark-label").textContent = record.saved ? "已收藏" : "收藏";
+  read.setAttribute("aria-pressed", String(record.read));
+  read.textContent = record.read ? "已讀" : "標記已讀";
+}
+
+function openPaper(id, trigger) {
+  const paper = paperById.get(id);
+  if (!paper) return;
+  if (!dialog.open) detailTrigger = trigger;
+  activePaperId = id;
+  byId("detail-meta").textContent = [paper.pdf ? collectionLabel : "延伸閱讀", paper.venue, paper.year, categories[paper.group]].join(" · ");
+  const showPdf = localFilesAvailable && Boolean(paper.pdf);
+  const pdfLink = showPdf
+    ? '<a class="button button-primary" href="./' + encodeURIComponent(paper.pdf) + '" target="_blank" rel="noopener">開啟本地 PDF</a>'
+    : "";
+  const sourceUrl = paper.source || (!showPdf && paper.doi ? "https://doi.org/" + paper.doi : "");
+  const sourceLink = sourceUrl
+    ? '<a class="button ' + (showPdf ? "button-outline" : "button-primary") + '" href="' + escapeText(sourceUrl) + '" target="_blank" rel="noopener">' + (paper.source ? "原始來源" : "論文 DOI") + "</a>"
+    : "";
+  byId("paper-detail").innerHTML = `<h2 id="detail-title" lang="en">${escapeText(paper.name)}</h2>
+    ${paper.title ? '<p class="detail-title-en" lang="en">' + escapeText(paper.title) + "</p>" : ""}
+    <p class="detail-authors">${escapeText(paper.authors)}${paper.doi ? " · DOI " + escapeText(paper.doi) : ""}</p>
+    ${tagsMarkup(paper)}
+    <div class="detail-actions">
+      ${pdfLink}${sourceLink}
+      <button type="button" class="button button-outline" data-bookmark="${id}" aria-pressed="false"><span class="icon-bookmark" aria-hidden="true"></span><span class="bookmark-label">收藏</span></button>
+      <button type="button" class="button button-outline button-read" data-read="${id}" aria-pressed="false">標記已讀</button>
+    </div>
+    ${factBlock("方法摘要", paper.method)}
+    ${factBlock("資料與評估", paper.evaluation)}
+    ${factBlock("碩論用途", paper.takeaway, '<p class="detail-reading">閱讀重點 · ' + escapeText(paper.reading) + "</p>")}
+    <section class="detail-question"><h3>讀後自測</h3><p>${escapeText(paper.question)}</p></section>
+    <section class="detail-block">
+      <h3>閱讀筆記</h3>
+      <label class="notes-field" for="paper-note"><span class="sr-only">這篇論文的個人筆記</span><textarea id="paper-note" maxlength="12000" placeholder="用自己的話回答自測題，或記下可重現的實驗。"></textarea></label>
+      <span class="note-status" id="note-status" role="status">筆記會自動儲存</span>
+    </section>
+    <section class="detail-block"><h3>關聯文獻</h3><div class="detail-related">${paper.related.map(related => paperLink(related, paperById.get(related).name, "button button-small button-outline")).join("")}</div></section>`;
+  const notes = byId("paper-note");
+  notes.value = records.get(id).note;
+  notes.addEventListener("input", () => {
+    const success = updateRecord(id, { note: notes.value });
+    byId("note-status").textContent = success ? "已儲存到此瀏覽器" : "瀏覽器無法儲存，筆記目前只保留在此頁。";
+  });
+  if (!dialog.open) dialog.showModal();
+  dialog.scrollTop = 0;
+  dialog.querySelector(".close-button").focus({ preventScroll: true });
+  renderDetailStates();
+}
+
+dialog.addEventListener("close", () => {
+  activePaperId = null;
+  const replacement = detailTrigger && byId("paper-grid").querySelector(
+    '[data-paper="' + detailTrigger.dataset.paper + '"].' + (detailTrigger.classList.contains("paper-name") ? "paper-name" : "text-button"),
+  );
+  const target = detailTrigger?.isConnected ? detailTrigger : replacement || byId("reading-filter");
+  target.focus({ preventScroll: true });
+  detailTrigger = null;
+});
+
+function refreshReadingViews() {
+  renderProgress();
+  renderLibrary();
+  renderDetailStates();
+}
+
+document.addEventListener("click", event => {
+  const button = event.target.closest("button");
+  if (!button) return;
+  const { paper, bookmark, read, category } = button.dataset;
+  if (paper) openPaper(paper, button);
+  if (bookmark || read) {
+    const id = bookmark || read;
+    const key = bookmark ? "saved" : "read";
+    const next = !records.get(id)[key];
+    const success = updateRecord(id, { [key]: next });
+    refreshReadingViews();
+    if (!button.isConnected && bookmark) {
+      const replacement = byId("paper-grid").querySelector('[data-bookmark="' + id + '"]');
+      (replacement || byId("reading-filter")).focus({ preventScroll: true });
+    }
+    if (success) byId("app-status").textContent = paperById.get(id).name + (key === "saved" ? (next ? " 已收藏" : " 已取消收藏") : (next ? " 已標記已讀" : " 已改為未讀"));
+  }
+  if (category) {
+    filters.category = category;
+    filters.limit = pageSize;
+    byId("category-filters").querySelectorAll("button").forEach(choice =>
+      choice.setAttribute("aria-pressed", String(choice === button)),
+    );
+    renderLibrary();
+  }
+});
+
+window.addEventListener("storage", event => {
+  if (!event.key?.startsWith(recordPrefix)) return;
+  const id = event.key.slice(recordPrefix.length);
+  if (!paperById.has(id)) return;
+  records.set(id, readRecord(event.newValue));
+  if (dialog.open && activePaperId === id && document.activeElement !== byId("paper-note")) {
+    byId("paper-note").value = records.get(id).note;
+  }
+  refreshReadingViews();
+});
+
+for (const id of ["paper-search", "source-filter", "reading-filter", "paper-sort"]) {
+  byId(id).addEventListener(id === "paper-search" ? "input" : "change", () => {
+    filters.limit = pageSize;
+    renderLibrary();
+  });
+}
+
+byId("reset-filters").addEventListener("click", () => {
+  clearFilters();
+  byId("paper-search").focus();
+});
+byId("saved-view").addEventListener("click", () => {
+  const wasSaved = byId("reading-filter").value === "saved";
+  clearFilters();
+  if (!wasSaved) byId("reading-filter").value = "saved";
+  renderLibrary();
+  byId("library").scrollIntoView();
+});
+byId("show-more").addEventListener("click", () => {
+  const previousCount = filters.limit;
+  filters.limit += pageSize;
+  renderLibrary();
+  const firstNewCard = byId("paper-grid").children[previousCount];
+  firstNewCard?.querySelector(".paper-name").focus();
+});
+
+bindSelection("compare", renderComparison);
+bindSelection("mode", mode => {
+  stopDenoise();
+  lab.mode = mode;
+  renderLab();
+});
+bindSelection("phase", phase => {
+  stopDenoise();
+  lab.phase = Number(phase);
+  if (lab.phase === 1 || lab.phase === 2) lab.t = 72;
+  renderLab();
+});
+byId("joint-chart-link").addEventListener("click", () => {
+  document.querySelector('[data-mode="edit"]').click();
+  document.querySelector('[data-phase="0"]').click();
+});
+byId("noise-slider").addEventListener("input", event => {
+  stopDenoise();
+  lab.t = Number(event.target.value);
+  paintChart();
+});
+byId("play-denoise").addEventListener("click", playDenoise);
+
+function updateNavigation() {
+  document.querySelectorAll(".primary-nav a").forEach(link => {
+    if (link.hash === location.hash) link.setAttribute("aria-current", "location");
+    else link.removeAttribute("aria-current");
+  });
+}
+
+const localCount = papers.filter(paper => paper.pdf).length;
+byId("paper-total").textContent = papers.length;
+byId("local-total").textContent = localCount;
+byId("added-total").textContent = papers.length - localCount;
+byId("collection-stat-label").textContent = "篇" + collectionLabel;
+byId("source-filter").querySelector('option[value="local"]').textContent = collectionLabel;
+renderCategoryFilters();
+renderRoadmap();
+refreshReadingViews();
+renderComparison("method");
+renderLab();
+initializeMotionDemo(preset => {
+  lab.preset = preset;
+  if (chartUsesMask()) renderLab();
+});
+updateNavigation();
+window.addEventListener("hashchange", updateNavigation);

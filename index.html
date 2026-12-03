@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101216">
+  <meta name="description" content="從文字生成到指令編輯的 3D 人體動作研究工作台。以閱讀路線、互動骨架、潛空間圖解和論文對照整理碩論文獻。">
+  <title>PaperStation｜人體動作研究工作台</title>
+  <link rel="icon" type="image/png" href="assets/icon.png">
+  <link rel="stylesheet" href="assets/styles.css">
+  <script src="assets/papers.js" defer></script>
+  <script src="assets/motion.js" defer></script>
+  <script src="assets/app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#overview">跳至主要內容</a>
+  <header class="topbar">
+    <div class="shell topbar-inner">
+      <a href="#overview" class="wordmark" aria-label="PaperStation 首頁">
+        <span class="brand-icon" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+        PaperStation
+      </a>
+      <nav class="primary-nav" aria-label="頁面導覽">
+        <a href="#roadmap">閱讀路線</a>
+        <a href="#lab">動作實驗室</a>
+        <a href="#compare">方法比較</a>
+        <a href="#library">論文庫</a>
+      </nav>
+      <button class="button button-small saved-button" id="saved-view" type="button" aria-pressed="false">
+        <span class="icon-bookmark" aria-hidden="true"></span>
+        收藏 <span id="saved-count">0</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="shell">
+    <section class="hero" id="overview" aria-labelledby="hero-title">
+      <div class="hero-copy">
+        <p class="eyebrow"><span class="accent-bar"></span>碩論研究工作台</p>
+        <h1 id="hero-title">文字驅動的<br><span>人體動作生成與編輯</span></h1>
+        <p class="hero-subtitle" lang="en">Text-Based Human Motion Generation and Editing via Latent Diffusion Models</p>
+        <div class="hero-actions">
+          <a class="button button-primary" href="#roadmap">開始閱讀路線</a>
+          <a class="button button-outline" href="#library">探索論文庫</a>
+        </div>
+        <dl class="hero-stats">
+          <div><dt>篇研究文獻</dt><dd id="paper-total">31</dd></div>
+          <div><dt id="collection-stat-label">篇原始收藏</dt><dd id="local-total">19</dd></div>
+          <div><dt>篇延伸閱讀</dt><dd id="added-total">12</dd></div>
+        </dl>
+      </div>
+
+      <figure class="motion-panel" id="motion-demo" aria-labelledby="motion-title">
+        <div class="motion-header">
+          <h2 id="motion-title">動作編輯示範</h2>
+          <span class="quiet-label">教學示意</span>
+        </div>
+        <div class="motion-stage">
+          <div class="stage-labels" aria-hidden="true">
+            <span><i class="dot dot-source"></i>來源動作</span>
+            <span><i class="dot dot-target"></i>編輯結果</span>
+          </div>
+          <canvas id="motion-canvas" role="img" aria-label="兩個同步行走的骨架，右側骨架依指令抬起右手。">兩個同步行走的骨架，右側依指令編輯。</canvas>
+        </div>
+        <div class="motion-controls">
+          <button class="play-button" id="motion-play" type="button" aria-label="暫停骨架動畫" data-playing="true">
+            <span class="play-icon" aria-hidden="true"></span>
+          </button>
+          <label class="sr-only" for="motion-time">動作播放進度</label>
+          <input id="motion-time" class="range" type="range" min="0" max="400" step="1" value="164">
+          <output class="motion-time" id="motion-clock" for="motion-time" aria-live="off">1.64 / 4.00 s</output>
+        </div>
+        <figcaption class="motion-caption">
+          <div class="preset-group" role="group" aria-label="編輯指令">
+            <button class="preset" type="button" data-preset="arm" aria-pressed="true">抬起右手</button>
+            <button class="preset" type="button" data-preset="stride" aria-pressed="false">加大步幅</button>
+            <button class="preset" type="button" data-preset="crouch" aria-pressed="false">降低重心</button>
+          </div>
+          <div class="motion-caption-note">
+            <p id="motion-instruction">保留步態和節奏，只在中段抬起右手。</p>
+            <a class="text-button" id="joint-chart-link" href="#lab">看關節變化圖</a>
+          </div>
+        </figcaption>
+      </figure>
+    </section>
+
+    <section class="section" id="roadmap" aria-labelledby="roadmap-title">
+      <div class="section-heading">
+        <div>
+          <h2 id="roadmap-title">核心閱讀路線</h2>
+          <p class="section-caption">從資料與生成基線出發，走到指令定位、局部編輯與來源保留。</p>
+        </div>
+        <div class="reading-progress">
+          <span id="progress-label">核心已讀 0 / 10</span>
+          <progress id="reading-progress" value="0" max="10" aria-labelledby="progress-label"></progress>
+        </div>
+      </div>
+      <div class="route-grid" id="route-grid"></div>
+    </section>
+
+    <section class="section" id="lab" aria-labelledby="lab-title">
+      <div class="section-heading">
+        <div>
+          <h2 id="lab-title">潛空間擴散圖解</h2>
+          <p class="section-caption">切換生成與編輯，觀察條件如何影響去噪，以及哪些動作應該保留下來。</p>
+        </div>
+      </div>
+
+      <div class="lab-panel">
+        <div class="lab-toolbar">
+          <div class="segmented" role="group" aria-label="選擇動作任務">
+            <button type="button" data-mode="generate" aria-pressed="true">文字生成</button>
+            <button type="button" data-mode="edit" aria-pressed="false">指令編輯</button>
+          </div>
+          <span class="quiet-label">示意數值</span>
+        </div>
+        <div class="pipeline" role="group" aria-label="選擇擴散階段">
+          <button type="button" data-phase="0" aria-pressed="false"><span class="pipeline-symbol">E(x)</span><span>條件與編碼</span></button>
+          <button type="button" data-phase="1" aria-pressed="false"><span class="pipeline-symbol">q(zₜ | z₀)</span><span>前向加噪</span></button>
+          <button type="button" data-phase="2" aria-pressed="true"><span class="pipeline-symbol">ε<sub>θ</sub>(zₜ, t, c)</span><span>條件去噪</span></button>
+          <button type="button" data-phase="3" aria-pressed="false"><span class="pipeline-symbol">D(ẑ₀)</span><span>動作解碼</span></button>
+        </div>
+        <div class="lab-body">
+          <div class="lab-copy">
+            <h3 id="lab-phase-title">在 latent 內預測噪聲</h3>
+            <p id="lab-description"></p>
+            <div class="lab-condition"><span>條件輸入</span><strong id="lab-condition"></strong></div>
+            <p id="lab-observation" class="lab-observation"></p>
+            <div id="lab-reading" class="lab-reading"></div>
+          </div>
+          <figure class="lab-chart">
+            <figcaption class="chart-caption">
+              <div><span class="chart-title" id="chart-title"></span><span class="chart-subtitle" id="chart-subtitle"></span></div>
+              <span class="chart-value" id="chart-value"></span>
+            </figcaption>
+            <div class="heatmap" id="heatmap" role="img" aria-labelledby="chart-title chart-subtitle"></div>
+            <div class="chart-controls" id="noise-controls">
+              <button class="button button-small" id="play-denoise" type="button">播放去噪</button>
+              <label class="sr-only" for="noise-slider">噪聲時間步</label>
+              <input class="range" id="noise-slider" type="range" min="0" max="100" value="72">
+              <output id="noise-value" for="noise-slider" aria-live="off">t = 72</output>
+            </div>
+            <p class="chart-note" id="chart-note"></p>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="compare" aria-labelledby="compare-title">
+      <div class="section-heading">
+        <div>
+          <h2 id="compare-title">方法比較</h2>
+          <p class="section-caption">對照表徵、條件與評估協議，找出適合你實驗的基線。</p>
+        </div>
+        <div class="segmented" role="group" aria-label="比較角度">
+          <button type="button" data-compare="method" aria-pressed="true">方法機制</button>
+          <button type="button" data-compare="eval" aria-pressed="false">資料與評估</button>
+        </div>
+      </div>
+      <div class="table-frame" tabindex="0" role="region" aria-label="方法比較表，可橫向捲動">
+        <table>
+          <caption class="sr-only">文字生成與動作編輯基線比較</caption>
+          <thead id="comparison-head"></thead>
+          <tbody id="comparison-body"></tbody>
+        </table>
+      </div>
+      <div class="metric-grid" aria-label="實驗設計提示">
+        <article>
+          <span class="metric-label metric-lime">對齊</span>
+          <h3>編輯有沒有遵循文字</h3>
+          <p>用 G2T 檢索比較目標接近度，再針對左右、速度、幅度與時序做指令成功率。固定 evaluator 和檢索候選庫。</p>
+        </article>
+        <article>
+          <span class="metric-label metric-blue">保留</span>
+          <h3>未編輯區域有沒有漂移</h3>
+          <p>用 G2S 提供全局參考。有人工標註或可信遮罩時，另計非編輯關節的誤差、根軌跡與時間對齊。</p>
+        </article>
+        <article>
+          <span class="metric-label metric-violet">品質</span>
+          <h3>動作能不能自然接續</h3>
+          <p>以 FID 比較同設定下的分布品質，再看足滑、接觸和速度連續性，特別檢查編輯片段邊界。</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="section library" id="library" aria-labelledby="library-title">
+      <div class="section-heading">
+        <div>
+          <h2 id="library-title">論文庫</h2>
+          <p class="section-caption">以方法、資料和碩論用途查找，打開論文附帶的讀法與自測題。</p>
+        </div>
+        <div class="library-overview">
+          <span id="all-read-count">已讀 0 / 31</span>
+        </div>
+      </div>
+      <div class="library-controls">
+        <div class="search-row">
+          <label class="search-field" for="paper-search">
+            <span class="icon-search" aria-hidden="true"></span>
+            <span class="sr-only">搜尋論文</span>
+            <input type="search" id="paper-search" placeholder="搜尋論文、方法或資料集" autocomplete="off">
+          </label>
+          <label class="select-field"><span class="sr-only">文獻來源</span>
+            <select id="source-filter"><option value="all">所有來源</option><option value="local">原始收藏</option><option value="added">延伸閱讀</option></select>
+          </label>
+          <label class="select-field"><span class="sr-only">讀書進度篩選</span>
+            <select id="reading-filter"><option value="all">所有進度</option><option value="unread">未讀</option><option value="read">已讀</option><option value="saved">收藏</option></select>
+          </label>
+          <label class="select-field"><span class="sr-only">排序</span>
+            <select id="paper-sort"><option value="priority">閱讀優先</option><option value="recent">最新優先</option><option value="early">最早優先</option></select>
+          </label>
+        </div>
+        <div class="filter-row">
+          <div id="category-filters" class="category-filters" role="group" aria-label="文獻分類"></div>
+          <span id="result-count" class="result-count" role="status"></span>
+        </div>
+      </div>
+      <div id="paper-grid" class="paper-grid"></div>
+      <div class="empty-state" id="empty-state" hidden>
+        <h3 id="empty-title">找不到符合條件的論文</h3>
+        <button class="button button-outline" id="reset-filters" type="button">清除篩選</button>
+      </div>
+      <div class="library-more"><button type="button" class="button button-outline" id="show-more" hidden>顯示更多</button></div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="shell footer-inner">
+      <a class="wordmark" href="#overview">
+        <span class="brand-icon" aria-hidden="true"><i></i><i></i><i></i><i></i></span> PaperStation
+      </a>
+      <p>收藏、已讀進度與筆記儲存在目前使用的瀏覽器。</p>
+    </div>
+  </footer>
+
+  <dialog class="paper-dialog" id="paper-dialog" aria-labelledby="detail-title">
+    <div class="dialog-top">
+      <span id="detail-meta" class="quiet-label"></span>
+      <form method="dialog"><button class="close-button" type="submit" aria-label="關閉論文詳情">×</button></form>
+    </div>
+    <div id="paper-detail"></div>
+  </dialog>
+
+  <p id="app-status" class="sr-only" role="status"></p>
+  <noscript><p class="noscript">請開啟 JavaScript 以瀏覽論文與互動圖解。</p></noscript>
+</body>
+</html>
