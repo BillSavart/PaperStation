@@ -131,6 +131,7 @@ function initializeMotionDemo(onPreset) {
   function drawFloor(floor) {
     const center = stageWidth / 2;
     const horizon = floor - stageHeight * 0.235;
+    const lineColor = "rgba(90, 122, 132, .23)";
     context.save();
     context.beginPath();
     context.rect(0, horizon, stageWidth, stageHeight - horizon);
@@ -139,16 +140,16 @@ function initializeMotionDemo(onPreset) {
       segment(
         [center + column * stageWidth * 0.033, horizon],
         [center + column * stageWidth * 0.117, stageHeight + 30],
-        "rgba(150, 177, 172, .16)", 1,
+        lineColor, 1,
       );
     }
     [0, 0.13, 0.28, 0.47, 0.70, 1].forEach(ratio => {
       const y = horizon + (stageHeight - horizon) * ratio;
-      segment([0, y], [stageWidth, y], "rgba(150, 177, 172, .16)", 1);
+      segment([0, y], [stageWidth, y], lineColor, 1);
     });
     context.restore();
     context.setLineDash([3, 5]);
-    segment([center, 35], [center, stageHeight - 10], "rgba(187, 204, 222, .19)", 1);
+    segment([center, 35], [center, stageHeight - 10], "rgba(86, 116, 135, .34)", 1);
     context.setLineDash([]);
   }
 
@@ -178,8 +179,8 @@ function initializeMotionDemo(onPreset) {
       const horizontal = Math.cos(camera) * x + Math.sin(camera) * z;
       return [key, [midpoint + horizontal * scale, floor - y * scale + depth * scale * 0.19, depth]];
     }));
-    const lineColor = target ? "#baf075" : "#a7b9d0";
-    const jointColor = target ? "#e0ffb2" : "#d4e0ef";
+    const lineColor = target ? "#2d7e58" : "#527495";
+    const jointColor = target ? "#165b3d" : "#3b5b7b";
     const boneSize = clamp(scale * 0.020, 1.7, 3.15);
     const toPoint = key => rotated[key].slice(0, 2);
     const depth = ([from, to]) => rotated[from][2] + rotated[to][2];
@@ -195,27 +196,27 @@ function initializeMotionDemo(onPreset) {
         else context.lineTo(...toPoint(key));
       });
       context.closePath();
-      context.fillStyle = target ? "rgba(190, 248, 111, .105)" : "rgba(160, 180, 206, .10)";
+      context.fillStyle = target ? "rgba(70, 154, 106, .12)" : "rgba(81, 125, 173, .12)";
       context.fill();
-      context.strokeStyle = target ? "rgba(190, 248, 111, .38)" : "rgba(160, 180, 206, .32)";
+      context.strokeStyle = target ? "rgba(45, 126, 88, .38)" : "rgba(82, 116, 149, .38)";
       context.lineWidth = 1;
       context.stroke();
     }
     for (const [from, to] of sorted) {
       const isTargetArm = target && preset === "arm" && /right(Elbow|Wrist)/.test(to);
-      if (opacity === 1) segment(toPoint(from), toPoint(to), target ? "rgba(124, 226, 57, .18)" : "rgba(137, 171, 213, .15)", boneSize * 3.2);
+      if (opacity === 1) segment(toPoint(from), toPoint(to), target ? "rgba(53, 156, 93, .16)" : "rgba(74, 120, 171, .14)", boneSize * 3.2);
       segment(toPoint(from), toPoint(to), isTargetArm ? jointColor : lineColor, boneSize);
     }
     Object.keys(rotated).filter(key => key !== "head").forEach(key => {
       const [x, y] = toPoint(key);
       const radius = key === "pelvis" ? boneSize * 1.55 : boneSize * 1.1;
-      circle(x, y, radius, opacity === 1 ? "#1a2627" : lineColor, jointColor, boneSize * 0.47);
+      circle(x, y, radius, opacity === 1 ? "#fff" : lineColor, jointColor, boneSize * 0.47);
     });
     const [headX, headY] = toPoint("head");
     const radius = scale * 0.091;
     context.beginPath();
     context.ellipse(headX, headY, radius * 0.81, radius, 0.12, 0, tau);
-    context.fillStyle = opacity === 1 ? (target ? "#253322" : "#1f2a35") : "transparent";
+    context.fillStyle = opacity === 1 ? (target ? "#eaf6ed" : "#edf4fa") : "transparent";
     context.fill();
     context.strokeStyle = lineColor;
     context.lineWidth = boneSize * 0.79;
@@ -224,7 +225,7 @@ function initializeMotionDemo(onPreset) {
       context.beginPath();
       context.ellipse(headX + radius * 0.07, headY, radius * 0.37, radius * 0.9, 0.15, 0, tau);
       context.lineWidth = 0.75;
-      context.strokeStyle = target ? "rgba(214, 249, 182, .37)" : "rgba(191, 210, 236, .31)";
+      context.strokeStyle = target ? "rgba(45, 126, 88, .42)" : "rgba(82, 116, 149, .42)";
       context.stroke();
       segment([headX - radius * 0.77, headY], [headX + radius * 0.78, headY + 1.8], context.strokeStyle, 0.75);
     }
@@ -241,8 +242,8 @@ function initializeMotionDemo(onPreset) {
     const sourceX = stageWidth * 0.26;
     const targetX = stageWidth * 0.74;
     drawFloor(floor);
-    pad(sourceX, floor, scale, "rgba(150, 180, 216, .24)");
-    pad(targetX, floor, scale, "rgba(179, 250, 106, .30)");
+    pad(sourceX, floor, scale, "rgba(83, 129, 173, .28)");
+    pad(targetX, floor, scale, "rgba(77, 157, 110, .29)");
     for (const [delay, alpha] of [[0.42, 0.14], [0.23, 0.21]]) {
       renderRig(getMotionPose(current - delay), sourceX - delay * 36, floor, scale, false, alpha);
       renderRig(getMotionPose(current - delay, preset), targetX - delay * 36, floor, scale, true, alpha);
@@ -253,8 +254,8 @@ function initializeMotionDemo(onPreset) {
       const sourceWrist = getMotionPose(current).rightWrist;
       const resultWrist = getMotionPose(current, preset).rightWrist;
       if (Math.abs(sourceWrist[1] - resultWrist[1]) > 0.14) {
-        circle(...wrist, scale * 0.063, null, "rgba(205, 255, 143, .51)");
-        circle(...wrist, scale * 0.086, null, "rgba(205, 255, 143, .22)");
+        circle(...wrist, scale * 0.063, null, "rgba(26, 107, 68, .55)");
+        circle(...wrist, scale * 0.086, null, "rgba(26, 107, 68, .27)");
       }
     }
   }

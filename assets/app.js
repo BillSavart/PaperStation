@@ -170,10 +170,9 @@ const heatmapNoise = Array.from({ length: preservePoints.length * cellCount }, (
 );
 
 function latentColor(value) {
-  const magnitude = clamp(Math.abs(value) / 1.7, 0, 1);
-  return value >= 0
-    ? "color-mix(in srgb, #c5f66d " + Math.round(10 + magnitude * 85) + "%, #222932)"
-    : "color-mix(in srgb, #9a77e5 " + Math.round(8 + magnitude * 85) + "%, #222932)";
+  const magnitude = Math.round(clamp(Math.abs(value) / 1.7, 0, 1) * 95);
+  const hue = value >= 0 ? "#26724e" : "#7653a4";
+  return "color-mix(in srgb, " + hue + " " + magnitude + "%, #e8eef2)";
 }
 
 function chartUsesMask() {
@@ -187,7 +186,7 @@ function heatmapValue(row, column) {
     const start = getMotionPose(time)[joint];
     const edited = getMotionPose(time, lab.preset)[joint];
     const delta = Math.hypot(...edited.map((value, axis) => value - start[axis]));
-    return "color-mix(in srgb, #c5f66d " + Math.round(clamp(delta * 115, 0, 95)) + "%, #242b34)";
+    return "color-mix(in srgb, #26724e " + Math.round(clamp(delta * 115, 0, 95)) + "%, #e8eef2)";
   }
   const clean = Math.sin(column * 0.5 + row * 0.98) * 0.77 + Math.cos(column * 0.21 - row * 1.7) * 0.44;
   const time = lab.phase === 1 || lab.phase === 2 ? lab.t : 0;
@@ -217,7 +216,7 @@ function renderLab() {
     ? "來源動作 xₛ +「" + motionPresets[lab.preset].label + "」"
     : phase[lab.mode];
   const observations = [
-    isEditing ? "右側熱圖來自上方的骨架示範。亮格代表該關節在該時刻的位移較大，深格代表接近來源。" : "每欄是一個抽象 motion token。壓縮過深時，手腳與接觸細節可能在生成前就已經流失。",
+    isEditing ? "熱圖來自上方的骨架示範。深色格代表該關節在該時刻的位移較大，淺色格代表接近來源。" : "每欄是一個抽象 motion token。壓縮過深時，手腳與接觸細節可能在生成前就已經流失。",
     "前向關係 zₜ = √ᾱₜ z₀ + √(1 − ᾱₜ) ε。拖曳時間步 t 觀察結構如何被噪聲蓋過。",
     isEditing ? "來源條件可在注意力、額外分支或去噪門控中注入。對照 TMED 的雙條件 CFG 與 SALAD 的 attention 編輯。" : "這個圖解示範 MLD 類型的 ε 預測，也可對照 MDM 的 x̂₀ 預測和 MotionLab 的速度場。",
     isEditing ? "逐段檢查指令成功、未改關節與根軌跡，再觀察編輯起迄附近是否出現速度跳變。" : "先測 VAE 使用真實 z₀ 時的重建上限，再評估去噪生成，以定位誤差來源。",
@@ -225,7 +224,7 @@ function renderLab() {
   byId("lab-observation").textContent = observations[lab.phase];
   byId("lab-reading").innerHTML = "<span>對照閱讀</span>" + phase.read.map(id => paperLink(id)).join("");
   byId("chart-title").textContent = usesMask ? "關節 × 時間的變化" : "潛在 token × 通道";
-  byId("chart-subtitle").textContent = usesMask ? "逐格比較來源動作與編輯結果" : "紫色為負、綠色為正，亮度隨絕對值增加";
+  byId("chart-subtitle").textContent = usesMask ? "逐格比較來源動作與編輯結果" : "紫色為負、綠色為正，顏色愈深代表絕對值愈大";
   byId("noise-controls").hidden = !noisy;
   byId("play-denoise").hidden = lab.phase !== 2;
   byId("chart-note").textContent = usesMask ? "關節位移以骨架示範的共同座標計算。" : (noisy ? "數值由固定的示意 latent 與噪聲計算，動畫展示時間步的變化。" : "以示意陣列表示編碼後的連續值。");
