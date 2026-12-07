@@ -52,7 +52,7 @@ const papers = [
   },
   {
     id: "motionclr", name: "MotionCLR", title: "Pay Attention and Move Better: Harnessing Attention for Interactive Motion Generation and Training-free Editing",
-    authors: "Ling-Hao Chen et al.", year: 2024, venue: "arXiv 技術報告", group: "editing",
+    authors: "Ling-Hao Chen et al.", year: 2024, venue: "arXiv 技術報告（ICLR 2025 未錄取）", group: "editing",
     pdf: "2024_arXiv_MotionCLR.pdf",
     source: "https://arxiv.org/abs/2410.18977",
     tags: ["Attention 操控", "免訓練編輯", "詞級對齊"],
@@ -204,7 +204,7 @@ const papers = [
   },
   {
     id: "supermotion", name: "SuperMotion", title: "SuperMotion: Source-Preserving Denoising for Text-Driven Human Motion Editing",
-    authors: "Fa-Ting Hong、Peter Wonka", year: 2026, venue: "arXiv 預印本", group: "editing",
+    authors: "Fa-Ting Hong、Peter Wonka", year: 2026, venue: "arXiv 預印本（ICLR 2027 撤稿）", group: "editing",
     pdf: "2026_arXiv_SuperMotion.pdf",
     source: "https://arxiv.org/abs/2610.01517",
     tags: ["來源保留", "門控", "MotionFix"],
