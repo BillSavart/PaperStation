@@ -97,9 +97,15 @@ const comparisonRows = [
   { id: "mdm", space: "feature", mechanism: "DDPM · 預測乾淨動作 x̂₀", conditions: "文字／動作類別，補幀時保留已知區域", data: "HumanML3D、KIT-ML", metric: "生成 FID、R-Precision", meaning: "原始動作特徵去噪與幾何損失基線" },
   { id: "mld", space: "latent", mechanism: "VAE + latent DDPM", conditions: "文字／動作類別", data: "HumanML3D、KIT-ML", metric: "生成、VAE 重建與效率", meaning: "連續潛空間生成起點" },
   { id: "salad", space: "latent", mechanism: "骨架感知 latent diffusion", conditions: "生成文字與編輯提示的 attention", data: "HumanML3D、KIT-ML", metric: "文字對齊、生成品質、零樣本編輯", meaning: "關節結構及零樣本操作" },
+  { id: "mola", space: "latent", mechanism: "對抗式 VAE + latent diffusion", conditions: "生成文字，採樣時加入姿勢或軌跡目標", data: "HumanML3D", metric: "生成指標、路徑誤差與重建消融", meaning: "採樣時的連續 latent 編輯控制" },
+  { id: "bpphase", space: "latent", mechanism: "部位相位擷取 + Phase ControlNet 殘差注入", conditions: "文字 + 部位振幅／頻率／相位純量", data: "HumanML3D", metric: "FID、R-Precision、控制響應曲線", meaning: "文字之外的低維局部編輯介面" },
+  { id: "frequencyt2m", space: "latent", mechanism: "骨架 latent + DCT 增強與頻率 attention", conditions: "文字條件", data: "HumanML3D、KIT-ML", metric: "VAE 重建、生成與頻率模組消融", meaning: "直接對照 SALAD 的頻率設計" },
+  { id: "momo", space: "feature", mechanism: "預訓練 MDM + self-attention 混合（leader Q、follower K／V）", conditions: "leader 與 follower 動作（文字取樣或反演）", data: "MTB（HumanML3D 測試子集）", metric: "FID 等品質與遷移指標、消融", meaning: "免訓練 self-attention 動作遷移對照" },
   { id: "motionclr", space: "feature", mechanism: "Attention 擴散 + 免訓練注意力操控", conditions: "文字與 self-/cross-attention 權重調整", data: "HumanML3D、MotionFix 替換測項", metric: "生成品質、動作計數、未編輯區保留", meaning: "免訓練詞級與順序編輯對照" },
   { id: "motionfix", space: "feature", mechanism: "TMED · 條件式擴散", conditions: "來源動作 + 修改指令，雙條件 CFG", data: "MotionFix", metric: "G2T、G2S、AvgR", meaning: "最直接的監督式編輯基線" },
   { id: "simmotionedit", space: "feature", mechanism: "動作擴散 + 逐幀相似度", conditions: "來源動作 + 修改指令", data: "MotionFix", metric: "G2T、G2S 與相似度消融", meaning: "編輯時間定位的對照" },
+  { id: "tmedit", space: "feature", mechanism: "Diffusion Transformer + 逐幀 soft mask", conditions: "來源動作 + 修改指令", data: "MotionFix", metric: "期刊摘要報告編輯評估", meaning: "以編輯強度調節來源特徵" },
+  { id: "tanm", space: "feature", mechanism: "擴散 + 速度自適應 soft mask 與 SNR 噪聲衰減", conditions: "來源動作 + 局部編輯區域（摘要未明說文字條件）", data: "HumanML3D、KIT-ML", metric: "摘要報告多項核心指標", meaning: "從噪聲排程處理保留／改動邊界" },
   { id: "partmotionedit", space: "feature", mechanism: "五部位時變調節（PMM）+ 雙向交互", conditions: "來源動作 + 修改指令", data: "MotionFix", metric: "G2T、G2S、AvgR 與部位消融", meaning: "幀級與關節級之間的部位定位對照" },
   { id: "motionrefit", space: "feature", mechanism: "滑動視窗擴散 + 部位協調引導", conditions: "來源關鍵點 + 編輯文字 + 歷史幀", data: "STANCE、MotionFix", metric: "動作品質、足部指標、檢索", meaning: "編輯資料增補和部位協調" },
   { id: "jointwise", space: "feature", mechanism: "跨時間／關節軸擴散 + Soft-DTW", conditions: "來源動作 + 修改指令", data: "MotionFix", metric: "檢索、關節差異預測消融", meaning: "部位與時間定位的對照" },
@@ -108,6 +114,9 @@ const comparisonRows = [
   { id: "supermotion", space: "feature", mechanism: "來源保留門控去噪", conditions: "來源動作 + 修改指令，逐步注入來源", data: "MotionFix", metric: "G2T、G2S 與門控消融", meaning: "去噪時直接保留原動作" },
   { id: "motionlab", space: "feature", mechanism: "多模態 Transformer + rectified flow", conditions: "任務指令 + 選用的來源／文字／軌跡／風格", data: "HumanML3D、MotionFix 等", metric: "生成品質、編輯檢索、約束誤差", meaning: "共用模型和時序對齊" },
   { id: "unimoflow", space: "latent", mechanism: "統一 latent flow matching + SAFE", conditions: "文字，編輯時加上來源錨定", data: "Omni-MoEdit、MotionFix 等", metric: "目標語意、編輯有效性、往返一致性", meaning: "連續潛空間的生成與編輯對照" },
+  { id: "unimotion", space: "latent", mechanism: "跨模態 motion VAE + flow head", conditions: "文字，編輯時加上來源動作的雙路徑特徵", data: "HumanML3D、MotionFix", metric: "文字生成、G2T、FID 與 LRA 消融", meaning: "共用連續表徵和來源時序資訊" },
+  { id: "unitmge", space: "latent", mechanism: "對比式文字–動作 VAE + latent 擴散", conditions: "CLIP 化的多模態條件，編輯以線性運算調整", data: "HumanML3D、KIT、Motion-X 子集", metric: "FID、R-Precision、MM-Dist 與編輯示例", meaning: "共享文字–動作 latent 的統一生成與編輯" },
+  { id: "mobius", space: "feature", mechanism: "Qwen3 統一骨幹 + 原始動作 flow", conditions: "文字指令 + 來源動作（同一模型做描述、生成、補全、編輯）", data: "HumanML3D、MotionFix", metric: "FID、R@k、AvgR、MMDist", meaning: "免 VAE 的統一理解與編輯對照" },
   { id: "unifiedflow", space: "feature", mechanism: "逐關節 rectified flow + FlowEdit 傳輸", conditions: "文字 + 骨架條件（切換單一條件即編輯或重定向）", data: "SnapMoGen、Mixamo 多角色子集", metric: "FID、R-Precision、零樣本編輯與重定向", meaning: "免配對三元組的統一條件傳輸對照" },
   { id: "umo", space: "feature", mechanism: "微調 HY-Motion DiT + Temporal Fusion", conditions: "文字 + 來源動作 + 逐幀操作", data: "HumanML3D、MotionFix、Inter-X 等", metric: "生成品質、編輯檢索、保留幀誤差", meaning: "統一逐幀任務與預訓練模型微調" },
   { id: "molingo", space: "latent", mechanism: "語意對齊 encoder + 自回歸 flow", conditions: "多 token 文字 cross-attention", data: "HumanML3D 等", metric: "生成與文字一致性、使用者研究", meaning: "改善文字條件與 latent 語意" },
@@ -115,6 +124,8 @@ const comparisonRows = [
   { id: "maskcontrol", space: "token", mechanism: "Masked model + Logits 正則／最佳化 + DES", conditions: "文字 + 任意關節／時間軸或自訂目標", data: "HumanML3D", metric: "FID、關節位置誤差、上半身編輯", meaning: "讓關節空間損失反向傳播回離散 token" },
   { id: "omnimogen", space: "token", mechanism: "RVQ-VAE + 自回歸 Transformer + GRPO", conditions: "交錯的文字 token 和多個參考動作", data: "HumanML3D、MotionFix、AnyContext", metric: "生成與編輯對齊、指定屬性遵循", meaning: "多來源條件與離散生成／編輯對照" },
   { id: "como", space: "token", mechanism: "語意 Pose Codes + 自回歸模型 + LLM", conditions: "文字與 LLM 直接修改的部位姿勢碼", data: "HumanML3D、KIT-ML、人評編輯", metric: "生成指標與使用者編輯偏好", meaning: "可解釋離散碼與 LLM 迭代編輯對照" },
+  { id: "pgr2m", space: "token", mechanism: "Pose codes + RVQ 殘差 tokenizer", conditions: "文字，編輯時修改 pose codes", data: "HumanML3D、KIT-ML", metric: "重建、生成指標與使用者偏好", meaning: "可解釋碼與殘差細節的取捨" },
+  { id: "smdedit", space: "token", mechanism: "LLM 改寫結構化動作描述 + flow 雙向轉換 + GRPO", conditions: "來源動作轉成的 SMD + 修改指令", data: "MotionFix", metric: "摘要宣稱 MotionFix 最佳（ICLR 2027 撤稿）", meaning: "可讀表示上的可解釋編輯" },
   { id: "dno", space: "feature", mechanism: "反演 + 推論期初始擴散噪聲最佳化", conditions: "預訓練 MDM／MLD + 動作空間可微目標", data: "HumanML3D 測試子集", metric: "FID、MPJPE、目標誤差與內容保留", meaning: "免微調最佳化型通用編輯先驗" },
   { id: "interedit", space: "feature", mechanism: "同步雙人擴散 + 計畫／DCT 頻域對齊", conditions: "雙人來源動作 + 互動修改指令", data: "InterEdit3D", metric: "FID、G2T、G2S（TMME 基準）", meaning: "由單人拓展至雙人互動的編輯對照" },
 ];
@@ -391,12 +402,15 @@ function openPaper(id, trigger) {
   const sourceLink = sourceUrl
     ? '<a class="button ' + (showPdf ? "button-outline" : "button-primary") + '" href="' + escapeText(sourceUrl) + '" target="_blank" rel="noopener">' + (paper.source ? "原始來源" : "論文 DOI") + "</a>"
     : "";
+  const reviewLink = paper.reviewSource
+    ? '<a class="button button-outline" href="' + escapeText(paper.reviewSource) + '" target="_blank" rel="noopener">審稿紀錄</a>'
+    : "";
   byId("paper-detail").innerHTML = `<h2 id="detail-title" lang="en">${escapeText(paper.name)}</h2>
     ${paper.title ? '<p class="detail-title-en" lang="en">' + escapeText(paper.title) + "</p>" : ""}
-    <p class="detail-authors">${escapeText(paper.authors)}${paper.doi ? " · DOI " + escapeText(paper.doi) : ""}</p>
+    <p class="detail-authors">${escapeText(paper.authors)}${paper.doi ? " · DOI " + escapeText(paper.doi) : ""}${paper.pdfNote ? "<br>" + escapeText(paper.pdfNote) : ""}</p>
     ${tagsMarkup(paper)}
     <div class="detail-actions">
-      ${pdfLink}${sourceLink}
+      ${pdfLink}${sourceLink}${reviewLink}
       <button type="button" class="button button-outline" data-bookmark="${id}" aria-pressed="false"><span class="icon-bookmark" aria-hidden="true"></span><span class="bookmark-label">收藏</span></button>
       <button type="button" class="button button-outline button-read" data-read="${id}" aria-pressed="false">標記已讀</button>
     </div>
