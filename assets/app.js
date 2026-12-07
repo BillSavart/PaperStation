@@ -97,18 +97,26 @@ const comparisonRows = [
   { id: "mdm", space: "feature", mechanism: "DDPM · 預測乾淨動作 x̂₀", conditions: "文字／動作類別，補幀時保留已知區域", data: "HumanML3D、KIT-ML", metric: "生成 FID、R-Precision", meaning: "原始動作特徵去噪與幾何損失基線" },
   { id: "mld", space: "latent", mechanism: "VAE + latent DDPM", conditions: "文字／動作類別", data: "HumanML3D、KIT-ML", metric: "生成、VAE 重建與效率", meaning: "連續潛空間生成起點" },
   { id: "salad", space: "latent", mechanism: "骨架感知 latent diffusion", conditions: "生成文字與編輯提示的 attention", data: "HumanML3D、KIT-ML", metric: "文字對齊、生成品質、零樣本編輯", meaning: "關節結構及零樣本操作" },
+  { id: "motionclr", space: "feature", mechanism: "Attention 擴散 + 免訓練注意力操控", conditions: "文字與 self-/cross-attention 權重調整", data: "HumanML3D、MotionFix 替換測項", metric: "生成品質、動作計數、未編輯區保留", meaning: "免訓練詞級與順序編輯對照" },
   { id: "motionfix", space: "feature", mechanism: "TMED · 條件式擴散", conditions: "來源動作 + 修改指令，雙條件 CFG", data: "MotionFix", metric: "G2T、G2S、AvgR", meaning: "最直接的監督式編輯基線" },
   { id: "simmotionedit", space: "feature", mechanism: "動作擴散 + 逐幀相似度", conditions: "來源動作 + 修改指令", data: "MotionFix", metric: "G2T、G2S 與相似度消融", meaning: "編輯時間定位的對照" },
+  { id: "partmotionedit", space: "feature", mechanism: "五部位時變調節（PMM）+ 雙向交互", conditions: "來源動作 + 修改指令", data: "MotionFix", metric: "G2T、G2S、AvgR 與部位消融", meaning: "幀級與關節級之間的部位定位對照" },
   { id: "motionrefit", space: "feature", mechanism: "滑動視窗擴散 + 部位協調引導", conditions: "來源關鍵點 + 編輯文字 + 歷史幀", data: "STANCE、MotionFix", metric: "動作品質、足部指標、檢索", meaning: "編輯資料增補和部位協調" },
   { id: "jointwise", space: "feature", mechanism: "跨時間／關節軸擴散 + Soft-DTW", conditions: "來源動作 + 修改指令", data: "MotionFix", metric: "檢索、關節差異預測消融", meaning: "部位與時間定位的對照" },
   { id: "omnime", space: "feature", mechanism: "DiT + 分層、保留與語意監督", conditions: "來源動作 + 修改指令，訓練另用負指令", data: "MotionFix、STANCE Adjustment", metric: "G2T 檢索、監督消融", meaning: "變更對齊與來源保留的損失設計" },
+  { id: "cime", space: "feature", mechanism: "空間正負學習 + RNIMM 非均勻時間流形", conditions: "來源動作 + 修改指令 + 變長節奏對齊", data: "MotionFix、STANCE Adjustment", metric: "編輯對齊、結構保真與變長節奏消融", meaning: "兼顧空間保留與變速／變長節拍" },
+  { id: "supermotion", space: "feature", mechanism: "來源保留門控去噪", conditions: "來源動作 + 修改指令，逐步注入來源", data: "MotionFix", metric: "G2T、G2S 與門控消融", meaning: "去噪時直接保留原動作" },
   { id: "motionlab", space: "feature", mechanism: "多模態 Transformer + rectified flow", conditions: "任務指令 + 選用的來源／文字／軌跡／風格", data: "HumanML3D、MotionFix 等", metric: "生成品質、編輯檢索、約束誤差", meaning: "共用模型和時序對齊" },
+  { id: "unimoflow", space: "latent", mechanism: "統一 latent flow matching + SAFE", conditions: "文字，編輯時加上來源錨定", data: "Omni-MoEdit、MotionFix 等", metric: "目標語意、編輯有效性、往返一致性", meaning: "連續潛空間的生成與編輯對照" },
+  { id: "unifiedflow", space: "feature", mechanism: "逐關節 rectified flow + FlowEdit 傳輸", conditions: "文字 + 骨架條件（切換單一條件即編輯或重定向）", data: "SnapMoGen、Mixamo 多角色子集", metric: "FID、R-Precision、零樣本編輯與重定向", meaning: "免配對三元組的統一條件傳輸對照" },
   { id: "umo", space: "feature", mechanism: "微調 HY-Motion DiT + Temporal Fusion", conditions: "文字 + 來源動作 + 逐幀操作", data: "HumanML3D、MotionFix、Inter-X 等", metric: "生成品質、編輯檢索、保留幀誤差", meaning: "統一逐幀任務與預訓練模型微調" },
   { id: "molingo", space: "latent", mechanism: "語意對齊 encoder + 自回歸 flow", conditions: "多 token 文字 cross-attention", data: "HumanML3D 等", metric: "生成與文字一致性、使用者研究", meaning: "改善文字條件與 latent 語意" },
   { id: "vqmuse", space: "token", mechanism: "多尺度 RVQ + masked Transformer", conditions: "文字，編輯時加上來源動作", data: "HumanML3D、改編的 MotionFix", metric: "生成指標、G2T／G2S、消融", meaning: "生成／編輯的離散表徵對照" },
-  { id: "omnimogen", space: "token", mechanism: "RVQ-VAE + 自回歸 Transformer", conditions: "交錯的文字 token 和多個參考動作", data: "HumanML3D、MotionFix、AnyContext", metric: "生成與編輯對齊、指定屬性遵循", meaning: "多來源條件與離散生成／編輯對照" },
-  { id: "unimoflow", space: "latent", mechanism: "統一 latent flow matching + SAFE", conditions: "文字，編輯時加上來源錨定", data: "Omni-MoEdit、MotionFix 等", metric: "目標語意、編輯有效性、往返一致性", meaning: "連續潛空間的生成與編輯對照" },
-  { id: "supermotion", space: "feature", mechanism: "來源保留門控去噪", conditions: "來源動作 + 修改指令，逐步注入來源", data: "MotionFix", metric: "G2T、G2S 與門控消融", meaning: "去噪時直接保留原動作" },
+  { id: "maskcontrol", space: "token", mechanism: "Masked model + Logits 正則／最佳化 + DES", conditions: "文字 + 任意關節／時間軸或自訂目標", data: "HumanML3D", metric: "FID、關節位置誤差、上半身編輯", meaning: "讓關節空間損失反向傳播回離散 token" },
+  { id: "omnimogen", space: "token", mechanism: "RVQ-VAE + 自回歸 Transformer + GRPO", conditions: "交錯的文字 token 和多個參考動作", data: "HumanML3D、MotionFix、AnyContext", metric: "生成與編輯對齊、指定屬性遵循", meaning: "多來源條件與離散生成／編輯對照" },
+  { id: "como", space: "token", mechanism: "語意 Pose Codes + 自回歸模型 + LLM", conditions: "文字與 LLM 直接修改的部位姿勢碼", data: "HumanML3D、KIT-ML、人評編輯", metric: "生成指標與使用者編輯偏好", meaning: "可解釋離散碼與 LLM 迭代編輯對照" },
+  { id: "dno", space: "feature", mechanism: "反演 + 推論期初始擴散噪聲最佳化", conditions: "預訓練 MDM／MLD + 動作空間可微目標", data: "HumanML3D 測試子集", metric: "FID、MPJPE、目標誤差與內容保留", meaning: "免微調最佳化型通用編輯先驗" },
+  { id: "interedit", space: "feature", mechanism: "同步雙人擴散 + 計畫／DCT 頻域對齊", conditions: "雙人來源動作 + 互動修改指令", data: "InterEdit3D", metric: "FID、G2T、G2S（TMME 基準）", meaning: "由單人拓展至雙人互動的編輯對照" },
 ];
 
 function renderComparison(view) {
@@ -525,10 +533,18 @@ function updateNavigation() {
 }
 
 const localCount = papers.filter(paper => paper.pdf).length;
+const addedCount = papers.length - localCount;
+const editingCount = papers.filter(paper => paper.group === "editing").length;
 byId("paper-total").textContent = papers.length;
 byId("local-total").textContent = localCount;
-byId("added-total").textContent = papers.length - localCount;
 byId("collection-stat-label").textContent = "篇" + collectionLabel;
+if (addedCount > 0) {
+  byId("added-total").textContent = addedCount;
+  if (byId("added-stat-label")) byId("added-stat-label").textContent = "篇延伸閱讀";
+} else {
+  byId("added-total").textContent = editingCount;
+  if (byId("added-stat-label")) byId("added-stat-label").textContent = "篇動作編輯";
+}
 byId("source-filter").querySelector('option[value="local"]').textContent = collectionLabel;
 renderCategoryFilters();
 renderRoadmap();
